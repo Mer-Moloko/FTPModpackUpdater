@@ -2,94 +2,112 @@ import ftplib
 import json
 import locale
 import tkinter as tk
-from ftplib import FTP
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
-config_client = {}
-config_server = {}
 config_lang = {}
 
-def main_menu():
-    ip = config_client['ip']
-    login = config_client['login']
-    password = config_client['password']
 
+class FTPError(Exception):
+    pass
 
-    try:
-        ftp = FTP()
-        ftp.connect(ip)
-        ftp.login(login, password)
+class FTPManager:
+    def __init__(self, ip, login, password):
+        self.ip = ip
+        self.login = login
+        self.password = password
+        self.ftp = None
+        self.connect()
+
+    def connect(self):
+        try:
+            if self.ftp:
+                self.close()
+            self.ftp = ftplib.FTP()
+            self.ftp.connect(self.ip)
+            self.ftp.login(self.login, self.password)
+            return True
+        except ftplib.all_errors as e:
+            raise FTPError(f"Ошибка подключения: {e}")
+
+    def close(self):
+        try:
+            if self.ftp:
+                self.ftp.quit()
+                self.ftp.close()
+        except:
+            pass
+
+    def download_file(self, remote_path, local_path):
+        with open(local_path, 'wb') as f:
+            self.ftp.retrbinary(f'RETR {remote_path}', f.write)
+
+    def get_json(self, remote_path):
         data = []
-        ftp.retrbinary('RETR /FTPModpackUpdater/config.json', data.append)
-        cfg = json.loads(b''.join(data).decode())
-
-        ftp.quit()
-        ftp.close()
-    except ftplib.all_errors as e:
-        return str(e).split()[0]
+        self.ftp.retrbinary(f'RETR {remote_path}', data.append)
+        return json.loads(b''.join(data).decode())
 
 
+def main_menu():
+    def load_config():
+        config_client = read("config.json")
 
-    config_ftp = cfg
-    name_ftp = config_ftp["name"]
-    game_version_ftp = config_ftp["game_version"]
-    modpack_version_ftp = config_ftp["modpack_version"]
+        try:
+            ftp_manager = FTPManager(config_client['ip'], config_client['login'], config_client['password'])
+            config_ftp = ftp_manager.get_json("/FTPModpackUpdater/config.json")
+            ftp_manager.close()
 
-    name_client = config_client["name"]
-    game_version_client = config_client["game_version"]
-    modpack_version_client = config_client["modpack_version"]
+            label_name_ftp.configure(text=f"Название сборки: {config_ftp.get('name')}")
+            label_minecraft_ver_ftp.configure(text=f"Версия Minecraft: {config_ftp.get('game_version')}")
+            label_modpack_ver_ftp.configure(text=f"Версия Сборки: {config_ftp.get('modpack_version')}")
+
+            label_name_client.configure(text=f"Название сборки: {config_client.get('name')}")
+            label_minecraft_ver_client.configure(text=f"Версия Minecraft: {config_client.get('game_version')}")
+            label_modpack_ver_client.configure(text=f"Версия Сборки: {config_client.get('modpack_version')}")
+        except FTPError as e:
+            label_status.configure(text=f"Статус: Произошла ошибка: {e}", foreground="red")
 
     window = tk.Tk()
-    window.iconphoto(True, tk.PhotoImage(file="GUI\\Image\\icon.png"))
+    # indow.iconphoto(True, tk.PhotoImage(file="GUI\\Image\\icon.png"))
     window.minsize(400, 350)
     window.title("FTP Modpack Updater - Главное меню")
 
-    def create_label(labels, frames):
-        for label, text in labels:
-            label = ttk.Label(frames, text=text)
-            label.pack(fill="x", padx=5, pady=5)
-
     frame1 = ttk.LabelFrame(window, text="Серверные данные")
     frame1.pack(fill="x", padx=5, pady=5)
-    create_label([
-        ("label_name", f"Название сборки: {name_ftp}"),
-        ("label_minecraft_ver", f"Версия Minecraft: {game_version_ftp}"),
-        ("label_modpack_ver", f"Версия Сборки: {modpack_version_ftp}"),
-    ], frame1)
 
+    label_name_ftp = ttk.Label(frame1, text="Название сборки: ")
+    label_name_ftp.pack(fill="x", padx=5, pady=5)
+
+    label_minecraft_ver_ftp = ttk.Label(frame1, text="Версия Minecraft: ")
+    label_minecraft_ver_ftp.pack(fill="x", padx=5, pady=5)
+
+    label_modpack_ver_ftp = ttk.Label(frame1, text="Версия Сборки: ")
+    label_modpack_ver_ftp.pack(fill="x", padx=5, pady=5)
 
     frame = ttk.LabelFrame(window, text="Локальные данные")
     frame.pack(fill="x", padx=5, pady=5)
-    create_label([
-        ("label_name", f"Название сборки: {name_client}"),
-        ("label_minecraft_ver", f"Версия Minecraft: {game_version_client}"),
-        ("label_modpack_ver", f"Версия Сборки: {modpack_version_client}"),
-    ], frame)
 
+    label_name_client = ttk.Label(frame, text="Название сборки: ")
+    label_name_client.pack(fill="x", padx=5, pady=5)
 
+    label_minecraft_ver_client = ttk.Label(frame, text="Версия Minecraft: ")
+    label_minecraft_ver_client.pack(fill="x", padx=5, pady=5)
 
-    button = ttk.Button(text="Обновить")
+    label_modpack_ver_client = ttk.Label(frame, text="Версия Сборки: ")
+    label_modpack_ver_client.pack(fill="x", padx=5, pady=5)
+
+    button = ttk.Button(window, text="Обновить")
     button.pack(fill="x", padx=5, pady=5)
 
-    label_status = ttk.Label(window,text="Статус: Ожидание")
+    label_status = ttk.Label(window, text="Статус: Ожидание")
     label_status.pack(fill="x", padx=5, pady=5)
 
-
+    load_config()
 
     window.mainloop()
 
-def create_config_menu():
-    def test_ftp_connection(ip, login, password):
-        label_status.configure(text="Статус: попытка подключения к FTP")
-        try:
-            ftp = FTP()
-            ftp.connect(ip)
-            ftp.login(login, password)
-            ftp.close()
-            return ftp.getwelcome().split()[0]
-        except ftplib.all_errors as e:
-            return str(e).split()[0]
 
+
+def create_config_menu():
 
     def create_entries(fields, frames):
         entries = {}
@@ -133,9 +151,10 @@ def create_config_menu():
                 "password": password,
                 "minecraft_dir": minecraft_dir
             }
-
-            with open('Langs/config.json', 'w', encoding='utf-8') as file:
+            with open('config.json', 'w', encoding='utf-8') as file:
                 json.dump(data, file, ensure_ascii=False, indent=4)
+            messagebox.showinfo("Информация", "Успешно!")
+            window.destroy()
 
         ip = ftp_entries["ip_entry"].get()
         login = ftp_entries["login_entry"].get()
@@ -143,17 +162,12 @@ def create_config_menu():
         minecraft_dir = client_entries["minecraft_entry"].get()
 
         if ip != "" and minecraft_dir != "":
-            status = test_ftp_connection(ip, login, password)
-            print(status)
-
-            if status == "220":
-                label_status.configure(text="Статус: Успешно", foreground="green")
+            try:
+                ftp_manager = FTPManager(ip, login, password)
+                ftp_manager.close()
                 save()
-            elif status == "530":
-                label_status.configure(text="Статус: Неверное имя пользователя или пароль.", foreground="red")
-            else:
-                label_status.configure(text=f"Статус: Ошибка подключения", foreground="red")
-
+            except FTPError as e:
+                label_status.configure(text=f"Статус: {e}", foreground="red")
         else:
             label_status.configure(text="Статус: Заполните поля", foreground="red")
 
@@ -171,6 +185,7 @@ def read(name):
     file.close()
     return data
 
+
 def set_lang(lang):
     global config_lang
     try:
@@ -179,7 +194,7 @@ def set_lang(lang):
         print("No lang found, the program cannot be started")
         exit(1)
 try:
-    config_client = read("config.json")
+    read("config.json")
     main_menu()
 except FileNotFoundError:
     set_lang(locale.getlocale()[0][:2])
